@@ -1,5 +1,5 @@
 import { captureException } from "@services/sentry";
-import { getInstagramConfig } from "@services/instagram-token";
+import { getInstagramConfig, INSTAGRAM_MEDIA_FIELDS, INSTAGRAM_PROFILE_FIELDS } from "@services/instagram-token";
 import type {
   InstagramUserAPI,
   InstagramMediaAPI,
@@ -8,7 +8,6 @@ import type {
 } from "@dto/instagram";
 
 export type { InstagramProfileDTO, InstagramPostDTO };
-export { refreshInstagramToken } from "@services/instagram-token";
 
 export const getInstagramData = async (): Promise<InstagramProfileDTO | null> => {
   try {
@@ -17,8 +16,8 @@ export const getInstagramData = async (): Promise<InstagramProfileDTO | null> =>
       console.warn("Instagram credentials not found.");
       return null;
     }
-    const userUrl = `${graphUrl}/${igUserId}?fields=biography,followers_count,follows_count,media_count,profile_picture_url,username,name`;
-    const mediaUrl = `${graphUrl}/${igUserId}/media?fields=id,caption,media_type,media_url,thumbnail_url,permalink,like_count,comments_count,timestamp&limit=4`;
+    const userUrl = `${graphUrl}/${encodeURIComponent(igUserId)}?fields=${INSTAGRAM_PROFILE_FIELDS}`;
+    const mediaUrl = `${graphUrl}/${encodeURIComponent(igUserId)}/media?fields=${INSTAGRAM_MEDIA_FIELDS}&limit=4`;
     const options = { headers: { Authorization: `Bearer ${accessToken}` } };
 
     const [userRes, mediaRes] = await Promise.all([fetch(userUrl, options), fetch(mediaUrl, options)]);
@@ -57,9 +56,10 @@ export const getInstagramData = async (): Promise<InstagramProfileDTO | null> =>
         permalink: post.permalink,
       })),
     };
-  } catch (error) {
+  } catch {
+    const error = new Error("Could not read the Instagram feed");
     captureException(error, { tags: { service: "instagram" } });
-    console.error("Failed to fetch Instagram data:", error);
+    console.error(error.message);
     return null;
   }
 };

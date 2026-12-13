@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { captureException, flushTelemetry, logger, withCronMonitor, type LogAttributes } from "@services/sentry";
-import { refreshInstagramToken } from "@services/instagram";
-import { updateEnvVar, redeployLatestProduction } from "@services/vercel";
+import { getInstagramRenewalConfig, refreshInstagramToken } from "@services/instagram-token";
+import { updateEnvVar, redeployLatestProduction, VercelRequestError } from "@services/vercel";
 import { withRetry } from "@utils/retry";
 
 const CRON_SCHEDULE = "0 13 * * 1"; // Every Monday at 13:00 UTC (matches vercel.json)
@@ -13,10 +13,12 @@ export const GET: APIRoute = async ({ request }) => {
   const context = { service: "instagram-cron", run_id: crypto.randomUUID() };
   let step = "authorization";
 
-  async function runStep<T>(name: string, fn: (attributes: LogAttributes) => Promise<T>): Promise<T> {
+  async function runStep<T>(name: string, fn: (attributes: LogAttributes) => T | Promise<T>, retryUpdate = false): Promise<T> {
     step = name;
+    const attempts = retryUpdate ? 2 : 1;
+    const shouldRetry = (error: unknown) => error instanceof VercelRequestError && error.retryable;
     let attempt = 0;
-    const result = await withRetry(async () => {
+    return withRetry(async () => {
       attempt++;
       const attemptStartedAt = Date.now();
       const attributes = { ...context, step: name, attempt };
@@ -29,17 +31,14 @@ export const GET: APIRoute = async ({ request }) => {
         logger.warn("cron.step.failed", {
           ...attributes,
           duration_ms: Date.now() - attemptStartedAt,
-          // Do not log arbitrary error messages, which may contain tokens.
-          error_type: error instanceof Error ? error.name : "UnknownError",
-          will_retry: attempt < 3,
+          will_retry: attempt < attempts && shouldRetry(error),
         });
         throw error;
       } finally {
         // Persist progress even if a later step is killed by the runtime.
         await flushTelemetry();
       }
-    }, 3, 2000);
-    return result;
+    }, attempts, 2000, shouldRetry);
   }
 
   try {
@@ -58,30 +57,33 @@ export const GET: APIRoute = async ({ request }) => {
       return new Response("Unauthorized", { status: 401 });
     }
 
-    logger.info("cron.started", context);
-    await flushTelemetry();
-    step = "configuration";
+    logger.info("cron.started", { ...context, step });
 
-    // Wrap the three-step logic in a Sentry Cron Monitor.
-    // checkinMargin defaults to 90 min to cover Vercel Hobby plan's ±1h execution imprecision.
     const renewal = await withCronMonitor("refresh-instagram-token", CRON_SCHEDULE, async () => {
-      const envId = process.env.VERCEL_INSTAGRAM_ENV_ID || import.meta.env.VERCEL_INSTAGRAM_ENV_ID;
-      const vercelToken = process.env.VERCEL_TOKEN || import.meta.env.VERCEL_TOKEN;
-      const projectId = process.env.VERCEL_PROJECT_ID || import.meta.env.VERCEL_PROJECT_ID;
-      if (!envId || !vercelToken || !projectId) {
-        throw new Error("Missing Vercel credentials for Instagram token renewal");
-      }
+      const { envId, instagram } = await runStep("configuration", (attributes) => {
+        const envId = process.env.VERCEL_INSTAGRAM_ENV_ID || import.meta.env.VERCEL_INSTAGRAM_ENV_ID;
+        const vercelToken = process.env.VERCEL_TOKEN || import.meta.env.VERCEL_TOKEN;
+        const projectId = process.env.VERCEL_PROJECT_ID || import.meta.env.VERCEL_PROJECT_ID;
+        if (!envId || !vercelToken || !projectId) {
+          throw new Error("Missing Vercel credentials for Instagram token renewal");
+        }
+        const instagram = getInstagramRenewalConfig();
+        logger.info("cron.configuration.validated", { ...attributes, auth_mode: instagram.mode });
+        return { envId, instagram };
+      });
 
-      // Step 1: Refresh the Instagram long-lived token (with 3 retries)
-      const refreshed = await runStep("refresh_token", () => refreshInstagramToken());
-      logger.info("cron.token.renewed", { ...context, expires_at: refreshed.expiresAt, expires_in: refreshed.expiresIn });
+      const refreshed = await runStep("refresh_token", (attributes) => refreshInstagramToken(instagram, attributes));
+      logger.info("cron.token.renewed", {
+        ...context, step, expires_at: refreshed.expiresAt, expires_in: refreshed.expiresIn,
+      });
 
-      // Step 2: Update the token in Vercel (with 3 retries)
-      await runStep("update_environment", (attributes) => updateEnvVar(envId, refreshed.accessToken, attributes));
+      await runStep("update_environment", (attributes) => updateEnvVar(envId, refreshed.accessToken, attributes), true);
 
-      // Step 3: Redeploy to pick up the new token (with 3 retries)
-      await runStep("redeploy", (attributes) => redeployLatestProduction(attributes));
-      return { expiresAt: refreshed.expiresAt, expiresIn: refreshed.expiresIn };
+      // A lost POST response can still mean Vercel created the deployment.
+      const deploymentId = await runStep("redeploy", (attributes) =>
+        redeployLatestProduction(startedAt + 90_000, attributes),
+      );
+      return { expiresAt: refreshed.expiresAt, expiresIn: refreshed.expiresIn, deploymentId };
     });
 
     logger.info("cron.completed", { ...context, duration_ms: Date.now() - startedAt });
@@ -90,14 +92,14 @@ export const GET: APIRoute = async ({ request }) => {
       JSON.stringify({
         success: true,
         ...renewal,
-        message: "Instagram token refreshed, Vercel env updated, and redeploy triggered",
+        deploymentState: "READY",
       }),
       { status: 200, headers: { "Content-Type": "application/json" } }
     );
   } catch (err: unknown) {
-    logger.error("cron.failed", { ...context, step, duration_ms: Date.now() - startedAt });
-    captureException(err, {
-      tags: { ...context, step },
+    const eventId = captureException(err, { tags: { ...context, step } });
+    logger.error("cron.failed", {
+      ...context, step, duration_ms: Date.now() - startedAt, sentry_event_id: eventId,
     });
     return new Response(
       JSON.stringify({ error: "Instagram token renewal failed. Check Sentry for details." }),

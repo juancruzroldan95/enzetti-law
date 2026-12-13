@@ -18,8 +18,8 @@ interface CaptureContext {
   extra?: Record<string, unknown>;
 }
 
-export function captureException(error: unknown, context?: CaptureContext): void {
-  Sentry.captureException(error, context);
+export function captureException(error: unknown, context?: CaptureContext): string {
+  return Sentry.captureException(error, context);
 }
 
 /**

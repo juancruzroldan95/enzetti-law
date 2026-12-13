@@ -4,10 +4,15 @@ export interface InstagramTokenResponseAPI {
   expires_in?: number;
 }
 
+export interface MetaErrorAPI {
+  error?: { code?: number; error_subcode?: number };
+}
+
 export interface FacebookTokenDebugAPI {
-  data?: {
+  data?: MetaErrorAPI & {
     is_valid: boolean;
     app_id: string;
+    type?: string;
     expires_at: number;
   };
 }

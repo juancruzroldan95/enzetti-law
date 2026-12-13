@@ -26,9 +26,9 @@ Un token vencido o revocado requiere volver a autorizar la cuenta.
 
 El servicio renueva con `GET https://graph.instagram.com/refresh_access_token`,
 `grant_type=ig_refresh_token`. Verifica que la respuesta tenga una duración larga
-y que el token pueda leer el perfil antes de guardarlo en Vercel. El cron actualiza
-la variable e inicia un despliegue de **producción**. Devuelve `expiresAt` y
-`expiresIn`, sin exponer el token.
+y que el token pueda leer el perfil y las publicaciones antes de guardarlo en Vercel.
+El cron actualiza la variable, solicita un despliegue de **producción** y devuelve
+`expiresAt`, `expiresIn` y `deploymentId` cuando Vercel confirma `READY`.
 
 ## Variables del cron
 
@@ -47,32 +47,39 @@ la variable e inicia un despliegue de **producción**. Devuelve `expiresAt` y
 Si `INSTAGRAM_AUTH_MODE` no está definido, el feed conserva Facebook Login. Este
 modo necesita además `INSTAGRAM_USER_ID`, `META_APP_ID` y `META_APP_SECRET`.
 
-El cron inspecciona el token de Facebook antes y después del canje. Si Meta entrega
-otro token con el mismo vencimiento, la operación falla y Sentry registra el error:
-no se sobrescribe el token de Vercel, no se despliega y no se reporta una renovación
-exitosa. Para la renovación periódica de Instagram, migrar al flujo anterior.
+El canje documentado por Meta convierte un token corto de usuario en uno de unos
+60 días. Para recuperar el feed si el token venció, volver a autorizar al usuario
+de Facebook que administra la página vinculada a la cuenta profesional, emitir
+un token corto desde la misma app, canjearlo por uno largo y validar el perfil y
+las publicaciones de la cuenta antes de guardarlo. El cron inspecciona el tipo,
+la app y la validez del token antes del canje y comprueba el nuevo vencimiento.
+Si Meta conserva el vencimiento, el cron se detiene en `refresh_token`.
 
 ## Verificación
 
 ### Logs del cron en Sentry
 
-El servidor envía logs estructurados directamente a Sentry. En Explore → Logs,
-filtrar por `service:instagram-cron` y luego por `run_id` para seguir una ejecución.
-Cada intento registra `step`, `attempt`, `duration_ms` y si habrá otro reintento.
-Las operaciones de Vercel registran `operation`, `http_status`, `error_code` cuando
-hay rechazo y `deployment_id` cuando Vercel acepta el redeploy. La aceptación no
-implica que el build haya terminado correctamente.
+El servidor envía logs estructurados con el SDK de Sentry. En Explore → Logs,
+seleccionar `enzetti-law`, `production` y hasta 30 días, filtrar por
+`service:instagram-cron` y seguir cada `run_id` en orden de tiempo. Las etapas son
+`authorization`, `configuration`, `refresh_token`, `update_environment` y `redeploy`.
+Las llamadas incluyen `operation`. Los rechazos de Meta registran códigos numéricos
+y las respuestas de Vercel, `http_status`.
 
-Se envían los registros al finalizar cada intento y antes de responder, con un
-timeout de dos segundos para vaciar la cola de Sentry. Un corte abrupto puede perder los últimos
-registros; los pasos ya enviados permiten localizar hasta dónde avanzó el cron.
-No se capturan automáticamente los mensajes de consola ni se envían tokens,
-cabeceras, URLs de solicitudes o cuerpos de respuestas de Vercel.
-Estos logs requieren desplegar los cambios; no reconstruyen ejecuciones anteriores.
+`vercel.deployment.requested` guarda el ID que devolvió el POST. Con ese ID,
+`vercel.deployment.ready` confirma el build y `vercel.deployment.failed` registra
+un estado terminal fallido. Si el estado sigue sin confirmar, el cron registra
+`vercel.deployment.pending` y marca el check-in con error. Consultar el ID en Vercel
+antes de volver a solicitar un deploy. Si el PATCH ya quedó aplicado, la variable
+tiene el valor nuevo y el sitio seguirá usando el despliegue anterior hasta que
+se complete uno nuevo.
 
-Ejecutar `npm run astro -- check` y `npm run build`. Luego de que el token
-inicial tenga al menos 24 horas, probar la ruta con su autorización y verificar la
-fecha devuelta, el despliegue de producción y el monitor de Sentry.
+Ejecutar `node --test tests/instagram-cron.test.mjs`, `npm run astro -- check` y
+`npm run build`. Tras el despliegue autorizado, verificar la tarjeta de la home.
+Esperar al cron programado y cruzar su check-in en Crons con los logs del mismo
+horario. Si el token inicial de Instagram Login tiene menos de 24 horas a esa
+hora, Meta todavía puede rechazar su renovación. La ruta de producción escribe
+en Vercel y solicita un despliegue.
 
 Referencias de Meta:
 
