@@ -31,7 +31,7 @@ export interface InstagramUserAPI {
   profile_picture_url: string;
   username: string;
   id: string;
-  name: string;
+  name?: string | null;
 }
 
 export interface InstagramMediaItemAPI {

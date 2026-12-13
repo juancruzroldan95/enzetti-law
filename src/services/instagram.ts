@@ -40,7 +40,7 @@ export const getInstagramData = async (): Promise<InstagramProfileDTO | null> =>
     ]);
 
     return {
-      name: userData.name,
+      name: userData.name?.trim() || "Estudio Enzetti Abogados",
       username: userData.username,
       followers: userData.followers_count,
       following: userData.follows_count,
