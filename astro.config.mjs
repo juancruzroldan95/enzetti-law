@@ -14,7 +14,7 @@ export default defineConfig({
     sitemap(),
     sentry({
       project: "enzetti-law",
-      org: "jcroldan",
+      org: "chakadev",
       authToken: process.env.SENTRY_AUTH_TOKEN,
     }),
   ],
