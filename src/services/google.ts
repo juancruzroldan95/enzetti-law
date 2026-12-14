@@ -1,3 +1,4 @@
+import { getSecret } from "astro:env/server";
 import { captureException } from "@services/sentry";
 import type {
   GooglePlaceDetailsAPI,
@@ -8,8 +9,8 @@ import type {
 export type { GoogleReviewsDTO, ReviewDTO };
 
 export async function getGoogleReviews(): Promise<GoogleReviewsDTO | null> {
-  const apiKey = import.meta.env.GOOGLE_PLACES_API_KEY;
-  const placeId = import.meta.env.GOOGLE_PLACE_ID;
+  const apiKey = getSecret("GOOGLE_PLACES_API_KEY");
+  const placeId = getSecret("GOOGLE_PLACE_ID");
 
   if (!apiKey || !placeId) {
     console.warn("Google Places API Key or Place ID not found in environment variables");

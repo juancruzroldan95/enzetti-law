@@ -6,7 +6,7 @@ This document describes the architectural layout, core systems, and data flow of
 
 ## 1. System Overview & Framework
 
-The website is built on **Astro 5** as a hybrid Server-Side Rendered (SSR) application deployed on Vercel.
+The website is built on **Astro 7** as a hybrid Server-Side Rendered (SSR) application deployed on Vercel with Node.js 24.
 
 - **Routing Model**: Hybrid routing. Astro processes pages on the server side (`output: 'server'`) with Vercel's serverless runtime.
 - **Incremental Static Regeneration (ISR)**: Configured in `astro.config.mjs` for caching static pages with an expiration limit (`60 * 60 * 24` or 24 hours). Specific routes like API endpoints are excluded from ISR.

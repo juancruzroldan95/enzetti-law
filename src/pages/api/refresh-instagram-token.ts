@@ -1,3 +1,4 @@
+import { getSecret } from "astro:env/server";
 import type { APIRoute } from "astro";
 import { captureException, flushTelemetry, logger, withCronMonitor, type LogAttributes } from "@services/sentry";
 import { getInstagramRenewalConfig, refreshInstagramToken } from "@services/instagram-token";
@@ -42,7 +43,7 @@ export const GET: APIRoute = async ({ request }) => {
   }
 
   try {
-    const cronSecret = process.env.CRON_SECRET || import.meta.env.CRON_SECRET;
+    const cronSecret = getSecret("CRON_SECRET");
     const authHeader = request.headers.get("Authorization");
 
     if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
@@ -61,9 +62,9 @@ export const GET: APIRoute = async ({ request }) => {
 
     const renewal = await withCronMonitor("refresh-instagram-token", CRON_SCHEDULE, async () => {
       const { envId, instagram } = await runStep("configuration", (attributes) => {
-        const envId = process.env.VERCEL_INSTAGRAM_ENV_ID || import.meta.env.VERCEL_INSTAGRAM_ENV_ID;
-        const vercelToken = process.env.VERCEL_TOKEN || import.meta.env.VERCEL_TOKEN;
-        const projectId = process.env.VERCEL_PROJECT_ID || import.meta.env.VERCEL_PROJECT_ID;
+        const envId = getSecret("VERCEL_INSTAGRAM_ENV_ID");
+        const vercelToken = getSecret("VERCEL_TOKEN");
+        const projectId = getSecret("VERCEL_PROJECT_ID");
         if (!envId || !vercelToken || !projectId) {
           throw new Error("Missing Vercel credentials for Instagram token renewal");
         }

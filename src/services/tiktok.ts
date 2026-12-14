@@ -1,3 +1,4 @@
+import { getSecret } from "astro:env/server";
 import { captureException } from "@services/sentry";
 import type {
   TikTokUserAPIResponse,
@@ -11,8 +12,8 @@ export type { TikTokProfileDTO, TikTokPostDTO };
 // --- Auth helpers ---
 
 export const getTikTokAuthUrl = (state: string): string => {
-  const clientKey = import.meta.env.TIKTOK_CLIENT_KEY;
-  const redirectUri = import.meta.env.TIKTOK_REDIRECT_URI;
+  const clientKey = getSecret("TIKTOK_CLIENT_KEY");
+  const redirectUri = getSecret("TIKTOK_REDIRECT_URI");
   const scope = "user.info.basic,user.info.profile,user.info.stats,video.list";
 
   if (!clientKey || !redirectUri) {
@@ -31,9 +32,9 @@ export const getTikTokAuthUrl = (state: string): string => {
 };
 
 export const getTikTokAccessToken = async (code: string) => {
-  const clientKey = import.meta.env.TIKTOK_CLIENT_KEY;
-  const clientSecret = import.meta.env.TIKTOK_CLIENT_SECRET;
-  const redirectUri = import.meta.env.TIKTOK_REDIRECT_URI;
+  const clientKey = getSecret("TIKTOK_CLIENT_KEY");
+  const clientSecret = getSecret("TIKTOK_CLIENT_SECRET");
+  const redirectUri = getSecret("TIKTOK_REDIRECT_URI");
 
   if (!clientKey || !clientSecret || !redirectUri) {
     throw new Error("TikTok credentials not set in environment variables");
@@ -69,8 +70,8 @@ export const getTikTokAccessToken = async (code: string) => {
  * The refresh token itself is valid for 365 days from initial issuance.
  */
 const refreshAccessToken = async (refreshToken: string): Promise<string> => {
-  const clientKey = import.meta.env.TIKTOK_CLIENT_KEY;
-  const clientSecret = import.meta.env.TIKTOK_CLIENT_SECRET;
+  const clientKey = getSecret("TIKTOK_CLIENT_KEY");
+  const clientSecret = getSecret("TIKTOK_CLIENT_SECRET");
 
   if (!clientKey || !clientSecret) {
     throw new Error("TIKTOK_CLIENT_KEY or TIKTOK_CLIENT_SECRET not set in environment variables");
@@ -118,7 +119,7 @@ const refreshAccessToken = async (refreshToken: string): Promise<string> => {
 // --- Data fetching ---
 
 export const getTikTokData = async (): Promise<TikTokProfileDTO | null> => {
-  const refreshToken = import.meta.env.TIKTOK_REFRESH_TOKEN;
+  const refreshToken = getSecret("TIKTOK_REFRESH_TOKEN");
 
   if (!refreshToken) {
     console.log("No TikTok refresh token found");

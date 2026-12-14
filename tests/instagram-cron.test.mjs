@@ -25,9 +25,20 @@ let route;
 before(async () => {
   server = await createServer({
     configFile: false,
-    envFile: false,
+    envDir: false,
     appType: "custom",
     server: { middlewareMode: true, ws: false, watch: null },
+    plugins: [{
+      name: "test-astro-env",
+      resolveId(id) {
+        if (id === "astro:env/server") return "\0astro:env/server";
+      },
+      load(id) {
+        if (id === "\0astro:env/server") {
+          return "export const getSecret = (name) => process.env[name];";
+        }
+      },
+    }],
     resolve: {
       alias: {
         "@services": fileURLToPath(new URL("../src/services", import.meta.url)),

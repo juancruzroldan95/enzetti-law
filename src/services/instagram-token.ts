@@ -1,3 +1,4 @@
+import { getSecret } from "astro:env/server";
 import type {
   FacebookTokenDebugAPI,
   InstagramTokenRefreshResult,
@@ -12,20 +13,20 @@ export const INSTAGRAM_MEDIA_FIELDS =
   "id,caption,media_type,media_url,thumbnail_url,permalink,like_count,comments_count,timestamp";
 
 export function getInstagramConfig() {
-  const mode = process.env.INSTAGRAM_AUTH_MODE || import.meta.env.INSTAGRAM_AUTH_MODE || "facebook";
+  const mode = getSecret("INSTAGRAM_AUTH_MODE") || "facebook";
   if (mode !== "facebook" && mode !== "instagram") {
     throw new Error("INSTAGRAM_AUTH_MODE must be facebook or instagram");
   }
 
-  const accessToken = process.env.INSTAGRAM_ACCESS_TOKEN || import.meta.env.INSTAGRAM_ACCESS_TOKEN;
-  const userId = process.env.INSTAGRAM_USER_ID || import.meta.env.INSTAGRAM_USER_ID;
-  const version = process.env.INSTAGRAM_GRAPH_API_VERSION || import.meta.env.INSTAGRAM_GRAPH_API_VERSION || "v22.0";
+  const accessToken = getSecret("INSTAGRAM_ACCESS_TOKEN");
+  const userId = getSecret("INSTAGRAM_USER_ID");
+  const version = getSecret("INSTAGRAM_GRAPH_API_VERSION") || "v22.0";
   if (!/^v\d+\.0$/.test(version)) {
     throw new Error("Invalid INSTAGRAM_GRAPH_API_VERSION");
   }
 
-  const appId = process.env.META_APP_ID || import.meta.env.META_APP_ID;
-  const appSecret = process.env.META_APP_SECRET || import.meta.env.META_APP_SECRET;
+  const appId = getSecret("META_APP_ID");
+  const appSecret = getSecret("META_APP_SECRET");
   return {
     mode,
     accessToken,

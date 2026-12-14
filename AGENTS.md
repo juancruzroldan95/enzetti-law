@@ -25,7 +25,8 @@ Preserve existing user changes. Keep edits focused on the requested task and ver
 
 ## Tech Stack
 
-- **Framework**: Astro 5 (SSR / Hybrid mode)
+- **Framework**: Astro 7 (SSR / Hybrid mode)
+- **Runtime**: Node.js 24
 - **Styling**: Tailwind CSS 4 (configured via `@tailwindcss/vite` plugin and `src/styles/global.css`)
 - **Language**: TypeScript (Strict Mode extended from `"astro/tsconfigs/strict"`)
 - **Animations**: Motion (Motion One/Framer core library)

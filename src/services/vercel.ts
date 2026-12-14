@@ -1,9 +1,10 @@
+import { getSecret } from "astro:env/server";
 import { flushTelemetry, logger, type LogAttributes } from "@services/sentry";
 import type { VercelAPIResponse } from "@dto/vercel";
 import { setTimeout } from "node:timers/promises";
 
-const vercelToken = () => process.env.VERCEL_TOKEN || import.meta.env.VERCEL_TOKEN;
-const projectId = () => process.env.VERCEL_PROJECT_ID || import.meta.env.VERCEL_PROJECT_ID;
+const vercelToken = () => getSecret("VERCEL_TOKEN");
+const projectId = () => getSecret("VERCEL_PROJECT_ID");
 
 export class VercelRequestError extends Error {
   constructor(operation: string, readonly retryable: boolean, status?: number) {
